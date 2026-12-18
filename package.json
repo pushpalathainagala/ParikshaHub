@@ -1,0 +1,25 @@
+{
+  "name": "parikshahub",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ParikshaHub - Resilient Event-Driven State Examination Platform for Saptagiri State Recruitment Board",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "frontend"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "scenario": "node --import tsx scenarios/runner.ts",
+    "loadtest": "node --import tsx loadtest/result-lookup.ts",
+    "up": "docker compose up --build -d",
+    "down": "docker compose down -v",
+    "logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
