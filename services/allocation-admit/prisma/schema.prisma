@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/allocation-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model District {
+  id      String   @id
+  code    String   @unique
+  name    String
+  centres Centre[]
+}
+
+model Centre {
+  id               String           @id @default(uuid())
+  centreCode       String           @unique
+  name             String
+  districtId       String
+  district         District         @relation(fields: [districtId], references: [id])
+  totalSeats       Int
+  groundFloorSeats Int
+  scribeSeats      Int
+  isCancelled      Boolean          @default(false)
+  allocations      SeatAllocation[]
+}
+
+model ExamShift {
+  id          String           @id
+  name        String
+  examDate    String
+  shiftOrder  Int              @unique
+  allocations SeatAllocation[]
+}
+
+model CandidateReplica {
+  candidateId      String           @id
+  applicationNo    String           @unique
+  name             String
+  dob              String
+  needsGroundFloor Boolean          @default(false)
+  needsScribe      Boolean          @default(false)
+  districtPref1    String
+  districtPref2    String
+  districtPref3    String
+  applicationTime  DateTime
+  photoKey         String?
+  photoVersion     Int              @default(1)
+  feePaid          Boolean          @default(false)
+  allocation       SeatAllocation?
+  admitCards       AdmitCard[]
+}
+
+model SeatAllocation {
+  id                String           @id @default(uuid())
+  candidateId       String           @unique
+  candidate         CandidateReplica @relation(fields: [candidateId], references: [candidateId])
+  centreId          String
+  centre            Centre           @relation(fields: [centreId], references: [id])
+  shiftId           String
+  shift             ExamShift        @relation(fields: [shiftId], references: [id])
+  seatNumber        Int
+  isGroundFloor     Boolean          @default(false)
+  hasScribe         Boolean          @default(false)
+  preferenceMatched Int
+  allocationVersion Int              @default(1)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([centreId, shiftId, seatNumber])
+  @@index([centreId, shiftId])
+}
+
+model AdmitCard {
+  id                String           @id @default(uuid())
+  candidateId       String
+  candidate         CandidateReplica @relation(fields: [candidateId], references: [candidateId])
+  centreId          String
+  centreCode        String
+  shiftId           String
+  seatNumber        Int
+  version           Int
+  qrToken           String           @unique
+  pdfKey            String
+  photoKey          String?
+  photoVersion      Int
+  status            String           @default("VALID") // VALID | REPLACED | INVALIDATED
+  invalidatedReason String?
+  issuedAt          DateTime         @default(now())
+
+  @@unique([candidateId, version])
+}
+
+model AdmitGenerationRun {
+  id             String   @id @default(uuid())
+  totalRequested Int
+  completedCount Int      @default(0)
+  status         String   @default("RUNNING") // RUNNING | COMPLETED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid())
+  eventType     String
+  schemaVersion Int       @default(1)
+  aggregateType String
+  aggregateId   String
+  correlationId String
+  payload       Json
+  occurredAt    DateTime  @default(now())
+  publishedAt   DateTime?
+
+  @@index([publishedAt, occurredAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}

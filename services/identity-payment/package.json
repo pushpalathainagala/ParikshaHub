@@ -1,0 +1,23 @@
+{
+  "name": "@pariksha/identity-payment",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "migrate": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@pariksha/shared": "*",
+    "@prisma/client": "^6.1.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.1",
+    "multer": "^1.4.5-lts.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/multer": "^1.4.12",
+    "prisma": "^6.1.0"
+  }
+}
