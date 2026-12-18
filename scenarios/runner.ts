@@ -85,8 +85,9 @@ async function main() {
     }
   }
 
-  // Create shared cohort for scenarios
-  const suffix = `${seed}-${Math.floor(rand() * 10000)}`;
+  // Create shared cohort for scenarios (runNonce keeps repeated --seed runs conflict-free against persisted DBs)
+  const runNonce = Date.now().toString(36);
+  const suffix = `${seed}-${runNonce}-${Math.floor(rand() * 10000)}`;
   const createdCandidates: Array<{ id: string; applicationNo: string; token: string; dob: string }> = [];
 
   async function createCandidate(idx: number, opts: { waiver?: boolean; gf?: boolean; scribe?: boolean } = {}) {
@@ -275,9 +276,9 @@ async function main() {
     const pubFail = await api('/api/scoring/publish', 'POST', { reason: 'Attempt before review' }, adminToken);
     assert.equal(pubFail.status, 409);
 
-    // Resolve manual review item
-    const rq = await api<{ sheets: Array<{ id: string; status: string }> }>('/api/scoring/review-queue', 'GET', undefined, adminToken);
-    const targetSheet = rq.data.sheets.find((s) => s.status === 'NEEDS_REVIEW');
+    // Resolve manual review item for this cohort's unreadable sheet
+    const rq = await api<{ sheets: Array<{ id: string; candidateId: string; status: string }> }>('/api/scoring/review-queue', 'GET', undefined, adminToken);
+    const targetSheet = rq.data.sheets.find((s) => s.candidateId === cUnreadable.id && s.status === 'NEEDS_REVIEW');
     assert.ok(targetSheet);
     await api(`/api/scoring/review-queue/${targetSheet.id}/resolve`, 'POST', {
       answers: { '1': 'A', '2': 'B' }
@@ -383,6 +384,9 @@ async function main() {
     const afterPub = await api<{ normalisedMarks: number }>(`/api/read/results/${target.applicationNo}`);
     assert.equal(afterPub.status, 200);
     assert.ok(typeof afterPub.data.normalisedMarks === 'number');
+
+    // Return clock to real wall time so subsequent publications are live immediately
+    await api('/api/read/clock', 'POST', { isoTime: null }, adminToken);
   });
 
   await runCase(13, 'SMS silent drops detected and routed to WhatsApp fallback with no same-channel duplicates', async () => {

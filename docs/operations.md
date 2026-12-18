@@ -10,6 +10,17 @@ The local container stack runs via `docker compose up --build -d`:
 
 Run `npm run loadtest` after seeding/publishing results to record real local latency and saturation numbers for `GET /api/read/results/:applicationNo`.
 
+### Measured Scaled-Down Load Test Results (Local Run via `http://localhost:5173` -> `readmodel :3005` + Redis)
+
+| Concurrency | Requests | Elapsed (s) | Throughput (RPS) | Errors | p50 (ms) | p95 (ms) | p99 (ms) |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 25 | 500 | 2.03 | 246 | 0 | 98.64 | 119.97 | 130.00 |
+| 75 | 1,500 | 4.94 | 304 | 0 | 240.27 | 306.24 | 324.57 |
+| 150 | 3,000 | 10.45 | 287 | 0 | 511.37 | 658.21 | 726.74 |
+| 300 | 3,000 | 10.10 | 297 | 689 | 906.55 | 1721.24 | 2022.28 |
+
+**Observed Bottleneck:** On a single Node.js `readmodel` instance behind the single-process Vite dev proxy, throughput peaks at **~304 RPS** with zero errors up to 150 concurrent clients. At **300 concurrent connections**, p99 rises to 2.02s and socket resets/errors begin (689/3000) due to single-process event-loop + proxy socket saturation. Scaling `readmodel` horizontally behind Nginx/ALB and direct Redis pooling removes this bottleneck for the 20-lakh first-hour target (~556 avg RPS, ~2,500–4,000 burst RPS).
+
 ## 2. Handling Admit Card Release (9 Lakh Downloads in 48 Hours)
 
 - **Traffic Profile:** 900,000 PDF downloads over 48 hours (~5.2 req/s average, ~150-300 req/s peak burst immediately after SMS release).

@@ -12,7 +12,7 @@ import {
   logStructured,
   recordTrace
 } from '@pariksha/shared';
-import { executeDeterministicAllocation } from './index.js';
+import { executeDeterministicAllocation } from './allocator.js';
 
 const WORKER_NAME = `allocation-admit-worker-${process.pid}`;
 const prisma = new PrismaClient();
@@ -76,7 +76,7 @@ const allocationWorker = createWorkerWithDlq<{ correlationId: string }>({
   dlqQueue: allocationDlq,
   concurrency: 1,
   processor: async (job) => {
-    await executeDeterministicAllocation(job.data.correlationId);
+    await executeDeterministicAllocation(prisma, redis, WORKER_NAME, job.data.correlationId);
   }
 });
 
@@ -121,6 +121,21 @@ const admitCardWorker = createWorkerWithDlq<{
       latestCard.seatNumber === allocation.seatNumber &&
       latestCard.photoVersion === candidate.photoVersion
     ) {
+      if (runId) {
+        const firstCount = await redis.set(`pariksha:admit-run:${runId}:${candidateId}`, '1', 'EX', 3600, 'NX');
+        if (firstCount) {
+          const updatedRun = await prisma.admitGenerationRun.update({
+            where: { id: runId },
+            data: { completedCount: { increment: 1 } }
+          });
+          if (updatedRun.completedCount >= updatedRun.totalRequested) {
+            await prisma.admitGenerationRun.update({
+              where: { id: runId },
+              data: { status: 'COMPLETED' }
+            });
+          }
+        }
+      }
       return;
     }
 

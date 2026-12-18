@@ -18,6 +18,17 @@ node --import tsx scripts/seed-demo.ts
 
 Open **http://localhost** in your browser.
 
+### Alternative Fast Local Mode (Infra in Docker + Node Services Locally)
+
+If your machine has limited Docker VM RAM, run only PostgreSQL, Redis, and SeaweedFS S3 in Docker and launch all services, workers, and the Vite UI natively on Node.js:
+
+```powershell
+docker compose up -d --wait postgres redis minio
+node scripts/run-local.mjs
+```
+
+Then open **http://localhost:5173** and run scripts with `$env:PARIKSHA_BASE_URL = "http://localhost:5173"`.
+
 > **Live URL:** Not deployed (run locally per updated instructions).  
 > **Walkthrough Video:** `<Add Google Drive / Loom link before submitting>`
 

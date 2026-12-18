@@ -12,6 +12,7 @@ import {
 
 const WORKER_NAME = `notification-worker-${process.pid}`;
 const SIMULATOR_URL = process.env.SIMULATOR_URL ?? 'http://localhost:3006';
+const SELF_URL = process.env.SELF_URL ?? 'http://notification:3004';
 const WEBHOOK_SECRET = process.env.WEBHOOK_HMAC_SECRET ?? 'parikshahub-local-dept-hmac-secret-change-in-prod';
 const WEBHOOK_KEY_ID = process.env.WEBHOOK_KEY_ID ?? 'key-2026-v1';
 
@@ -66,7 +67,7 @@ const notificationWorker = createWorkerWithDlq<{
             to: phone,
             message: notif.message,
             notificationId: notif.id,
-            receiptCallbackUrl: 'http://notification:3004/api/notify/whatsapp/receipt'
+            receiptCallbackUrl: `${SELF_URL}/api/notify/whatsapp/receipt`
           })
         });
         if (!res.ok) {

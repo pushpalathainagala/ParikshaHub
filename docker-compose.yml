@@ -28,23 +28,21 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+    image: chrislusf/seaweedfs:latest
+    command: ["server", "-dir=/data", "-s3", "-s3.port=9000"]
     volumes:
       - miniodata:/data
     ports:
       - "9000:9000"
-      - "9001:9001"
+      - "9333:9333"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   simulator:
+    image: pariksha/simulator:latest
     build:
       context: .
       dockerfile: services/simulator/Dockerfile
@@ -60,6 +58,7 @@ services:
       - "3006:3006"
 
   identity-payment:
+    image: pariksha/identity-payment:latest
     build:
       context: .
       dockerfile: services/identity-payment/Dockerfile
@@ -85,6 +84,7 @@ services:
       - "3001:3001"
 
   allocation-admit:
+    image: pariksha/allocation-admit:latest
     build:
       context: .
       dockerfile: services/allocation-admit/Dockerfile
@@ -109,9 +109,7 @@ services:
       - "3002:3002"
 
   allocation-worker:
-    build:
-      context: .
-      dockerfile: services/allocation-admit/Dockerfile
+    image: pariksha/allocation-admit:latest
     command: ["node", "dist/worker.js"]
     environment:
       DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_allocation
@@ -126,6 +124,7 @@ services:
         condition: service_started
 
   scanning-scoring:
+    image: pariksha/scanning-scoring:latest
     build:
       context: .
       dockerfile: services/scanning-scoring/Dockerfile
@@ -150,9 +149,7 @@ services:
       - "3003:3003"
 
   scoring-worker:
-    build:
-      context: .
-      dockerfile: services/scanning-scoring/Dockerfile
+    image: pariksha/scanning-scoring:latest
     command: ["node", "dist/worker.js"]
     environment:
       DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_scoring
@@ -167,6 +164,7 @@ services:
         condition: service_started
 
   notification:
+    image: pariksha/notification:latest
     build:
       context: .
       dockerfile: services/notification/Dockerfile
@@ -188,9 +186,7 @@ services:
       - "3004:3004"
 
   notification-worker:
-    build:
-      context: .
-      dockerfile: services/notification/Dockerfile
+    image: pariksha/notification:latest
     command: ["node", "dist/worker.js"]
     environment:
       DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_notify
@@ -204,6 +200,7 @@ services:
         condition: service_started
 
   readmodel:
+    image: pariksha/readmodel:latest
     build:
       context: .
       dockerfile: services/readmodel/Dockerfile

@@ -26,6 +26,7 @@ import {
 const SERVICE_NAME = 'identity-payment';
 const PORT = Number(process.env.PORT ?? 3001);
 const SIMULATOR_URL = process.env.SIMULATOR_URL ?? 'http://localhost:3006';
+const SELF_URL = process.env.SELF_URL ?? `http://identity-payment:${PORT}`;
 
 const prisma = new PrismaClient();
 const redis = createRedisConnection(SERVICE_NAME);
@@ -476,7 +477,7 @@ app.post('/api/identity/payments/initiate', async (req: AuthedRequest, res) => {
         paymentId: payment.id,
         candidateId,
         amountPaise,
-        callbackUrl: `http://identity-payment:${PORT}/api/identity/payments/callback`
+        callbackUrl: `${SELF_URL}/api/identity/payments/callback`
       }),
       signal: controller.signal
     });

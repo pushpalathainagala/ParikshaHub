@@ -211,8 +211,9 @@ const scoringWorker = createWorkerWithDlq<{
       if (!key) continue;
 
       const existing = await prisma.candidateScore.findUnique({ where: { candidateId: sheet.candidateId } });
-      // Idempotency: if already scored with this exact keyVersion and run reason, skip re-increment
+      // Idempotency: if already scored with this exact keyVersion, skip DB mutation but still count toward run progress
       if (existing && existing.keyVersion === key.version && sheet.status === 'SCORED') {
+        chunkProcessed++;
         continue;
       }
 
@@ -267,12 +268,15 @@ const scoringWorker = createWorkerWithDlq<{
     }
 
     if (chunkProcessed > 0) {
-      const updatedRun = await prisma.scoringRun.update({
-        where: { id: runId },
-        data: { processedCount: { increment: chunkProcessed } }
-      });
-      if (updatedRun.processedCount >= updatedRun.totalSheets) {
-        await prisma.scoringRun.update({ where: { id: runId }, data: { status: 'COMPLETED' } });
+      const firstCount = await redis.set(`pariksha:score-run:${runId}:${job.id}`, '1', 'EX', 3600, 'NX');
+      if (firstCount) {
+        const updatedRun = await prisma.scoringRun.update({
+          where: { id: runId },
+          data: { processedCount: { increment: chunkProcessed } }
+        });
+        if (updatedRun.processedCount >= updatedRun.totalSheets) {
+          await prisma.scoringRun.update({ where: { id: runId }, data: { status: 'COMPLETED' } });
+        }
       }
     }
 
