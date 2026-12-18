@@ -26,11 +26,11 @@ export function App() {
   const [clockIso, setClockIso] = useState<string>('');
   const [traces, setTraces] = useState<TraceItem[]>([]);
 
-  // Candidate application form state
-  const [name, setName] = useState('Aarav Sharma');
-  const [email, setEmail] = useState(`aarav.${Date.now().toString().slice(-4)}@example.com`);
-  const [phone, setPhone] = useState('9876543210');
-  const [dob, setDob] = useState('1999-05-14');
+  // Candidate application form state (empty by default — no prefilled values)
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [dob, setDob] = useState('');
   const [pref1, setPref1] = useState('DIST-01');
   const [pref2, setPref2] = useState('DIST-02');
   const [pref3, setPref3] = useState('DIST-03');
@@ -66,7 +66,6 @@ export function App() {
       setToken(res.token);
       if (res.candidate) {
         setCandidate(res.candidate);
-        setLookupAppNo(res.candidate.applicationNo);
       }
       setStatusMsg({ type: 'ok', text: `Signed in as ${targetRole}` });
     } catch (err) {
@@ -122,8 +121,13 @@ export function App() {
       });
       setCandidate(res.candidate);
       setToken(res.token);
-      setLookupAppNo(res.candidate.applicationNo);
-      setEmail(`cand.${Date.now().toString().slice(-4)}@example.com`);
+      setName('');
+      setEmail('');
+      setPhone('');
+      setDob('');
+      setNeedsGroundFloor(false);
+      setNeedsScribe(false);
+      setFeeWaiver(false);
       setStatusMsg({ type: 'ok', text: `Application created: ${res.candidate.applicationNo}` });
     } catch (err) {
       setStatusMsg({ type: 'error', text: (err as Error).message });
@@ -279,10 +283,18 @@ export function App() {
         <div className="grid-two">
           <section className="card" aria-labelledby="apply-heading">
             <h2 id="apply-heading">1. Candidate Application</h2>
-            <form onSubmit={handleApply}>
+            <form onSubmit={handleApply} autoComplete="off">
               <div className="form-group">
                 <label htmlFor="cand-name">Full Name</label>
-                <input id="cand-name" name="name" value={name} onChange={(e) => setName(e.target.value)} required />
+                <input
+                  id="cand-name"
+                  name="name"
+                  placeholder="Enter full name"
+                  autoComplete="off"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
               </div>
               <div className="form-group">
                 <label htmlFor="cand-email">Email</label>
@@ -290,6 +302,8 @@ export function App() {
                   id="cand-email"
                   name="email"
                   type="email"
+                  placeholder="Enter email address"
+                  autoComplete="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -297,11 +311,27 @@ export function App() {
               </div>
               <div className="form-group">
                 <label htmlFor="cand-phone">Phone</label>
-                <input id="cand-phone" name="phone" value={phone} onChange={(e) => setPhone(e.target.value)} required />
+                <input
+                  id="cand-phone"
+                  name="phone"
+                  placeholder="Enter 10-digit phone number"
+                  autoComplete="off"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  required
+                />
               </div>
               <div className="form-group">
                 <label htmlFor="cand-dob">Date of Birth</label>
-                <input id="cand-dob" name="dob" type="date" value={dob} onChange={(e) => setDob(e.target.value)} required />
+                <input
+                  id="cand-dob"
+                  name="dob"
+                  type="date"
+                  autoComplete="off"
+                  value={dob}
+                  onChange={(e) => setDob(e.target.value)}
+                  required
+                />
               </div>
               <div className="form-group">
                 <label htmlFor="pref1">District Preference 1</label>
