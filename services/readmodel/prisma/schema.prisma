@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/readmodel-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model DomainEventLog {
+  seq           Int      @id @default(autoincrement())
+  eventId       String   @unique
+  eventType     String
+  schemaVersion Int
+  aggregateId   String
+  correlationId String
+  payload       Json
+  occurredAt    DateTime
+  receivedAt    DateTime @default(now())
+}
+
+model AdmitCardRead {
+  id                String   @id @default(uuid())
+  candidateId       String
+  applicationNo     String
+  centreCode        String
+  shiftId           String
+  seatNumber        Int
+  version           Int
+  qrToken           String   @unique
+  status            String   @default("VALID") // VALID | REPLACED | INVALIDATED
+  invalidatedReason String?
+  updatedAt         DateTime @updatedAt
+
+  @@unique([candidateId, version])
+  @@index([applicationNo])
+}
+
+model ResultPublicationRead {
+  revision     Int      @id
+  examCycleId  String
+  publishedAt  DateTime
+  reason       String
+  checksum     String?
+  updatedAt    DateTime @updatedAt
+}
+
+model MeritListEntry {
+  id                   String   @id @default(uuid())
+  candidateId          String   @unique
+  applicationNo        String   @unique
+  shiftId              String
+  rawMarks             Float
+  previousRawMarks     Float?
+  normalisedMarks      Float
+  previousNormalised   Float?
+  wrongCount           Int
+  dob                  String
+  rank                 Int
+  selectedPost         String?
+  departmentId         String?
+  keyVersion           Int
+  normalisationVersion Int
+  sheetImageKey        String
+  revision             Int
+  reason               String
+  publishedAt          DateTime
+  markDiffJson         Json?
+  updatedAt            DateTime @updatedAt
+
+  @@index([rank])
+}

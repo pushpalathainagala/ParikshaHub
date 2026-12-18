@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/scoring-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model CandidateReplica {
+  candidateId   String  @id
+  applicationNo String  @unique
+  name          String
+  dob           String
+  centreId      String?
+  shiftId       String?
+}
+
+model AttendanceRecord {
+  candidateId String   @id
+  centreId    String
+  shiftId     String
+  status      String   // PRESENT | ABSENT
+  recordedAt  DateTime
+  receivedAt  DateTime @default(now())
+}
+
+model UploadBatch {
+  id             String   @id @default(uuid())
+  batchKey       String   @unique
+  hubId          String
+  totalChunks    Int
+  receivedChunks Int      @default(0)
+  status         String   @default("UPLOADING") // UPLOADING | COMPLETED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model AnswerSheet {
+  id            String   @id @default(uuid())
+  candidateId   String   @unique
+  applicationNo String
+  batchKey      String
+  shiftId       String
+  imageKey      String
+  imageHash     String   @unique
+  answersJson   Json?
+  status        String   @default("INGESTED") // INGESTED | SCORED | NEEDS_REVIEW | CORRUPT | ABSENT_CONFLICT
+  flagReason    String?
+  reviewedBy    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model AnswerKeyVersion {
+  id            String   @id @default(uuid())
+  shiftId       String
+  version       Int
+  isFinal       Boolean  @default(false)
+  questionsJson Json
+  changeNotes   String?
+  createdAt     DateTime @default(now())
+
+  @@unique([shiftId, version])
+}
+
+model Objection {
+  id            String   @id @default(uuid())
+  candidateId   String
+  shiftId       String
+  questionNo    Int
+  claimedOption String
+  reason        String
+  feePaid       Boolean  @default(false)
+  status        String   @default("PENDING_PAYMENT") // PENDING_PAYMENT | FILED | UPHELD | REJECTED
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model CandidateScore {
+  id                   String   @id @default(uuid())
+  candidateId          String   @unique
+  applicationNo        String   @unique
+  shiftId              String
+  dob                  String
+  sheetId              String
+  sheetImageKey        String
+  keyVersion           Int
+  normalisationVersion Int
+  resultRevision       Int      @default(0)
+  rawMarks             Float
+  previousRawMarks     Float?
+  normalisedMarks      Float    @default(0)
+  previousNormalised   Float?
+  correctCount         Int
+  wrongCount           Int
+  blankCount           Int
+  droppedCount         Int
+  rank                 Int?
+  selectedPost         String?
+  departmentId         String?
+  markDiffJson         Json?
+  updatedAt            DateTime @updatedAt
+}
+
+model ScoringRun {
+  id             String   @id @default(uuid())
+  reason         String
+  totalSheets    Int
+  processedCount Int      @default(0)
+  keyVersions    Json
+  status         String   @default("RUNNING") // RUNNING | COMPLETED
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model ResultPublication {
+  revision             Int      @id
+  examCycleId          String
+  normalisationVersion Int
+  keyVersionsJson      Json
+  shiftStatsJson       Json
+  publishedAt          DateTime
+  reason               String
+  status               String   @default("PUBLISHED")
+  createdAt            DateTime @default(now())
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid())
+  eventType     String
+  schemaVersion Int       @default(1)
+  aggregateType String
+  aggregateId   String
+  correlationId String
+  payload       Json
+  occurredAt    DateTime  @default(now())
+  publishedAt   DateTime?
+
+  @@index([publishedAt, occurredAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}

@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/notify-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model CandidateContact {
+  candidateId   String @id
+  applicationNo String @unique
+  name          String
+  phone         String
+  email         String
+}
+
+model CandidateNotification {
+  id              String   @id @default(uuid())
+  candidateId     String
+  notificationKey String
+  channel         String   // SMS | WHATSAPP
+  message         String
+  status          String   @default("QUEUED") // QUEUED | SENT_UNCONFIRMED | DELIVERED | FAILED
+  vendorMsgId     String?
+  correlationId   String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([candidateId, notificationKey, channel])
+  @@index([notificationKey, status])
+}
+
+model DepartmentDelivery {
+  id            String   @id @default(uuid())
+  departmentId  String
+  eventId       String
+  revision      Int
+  endpointUrl   String
+  payloadJson   Json
+  status        String   @default("QUEUED") // QUEUED | DELIVERED | RETRYING | FAILED
+  attempts      Int      @default(0)
+  lastError     String?
+  correlationId String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([departmentId, eventId])
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid())
+  eventType     String
+  schemaVersion Int       @default(1)
+  aggregateType String
+  aggregateId   String
+  correlationId String
+  payload       Json
+  occurredAt    DateTime  @default(now())
+  publishedAt   DateTime?
+
+  @@index([publishedAt, occurredAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  eventType   String
+  processedAt DateTime @default(now())
+}
