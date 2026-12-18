@@ -1,0 +1,243 @@
+openapi: 3.1.0
+info:
+  title: ParikshaHub API
+  version: 1.0.0
+  description: Public, candidate, admin, scanning, notification, and department webhook contracts for ParikshaHub.
+servers:
+  - url: http://localhost
+    description: Local Docker Nginx Gateway
+paths:
+  /api/identity/auth/demo-login:
+    post:
+      summary: Issue JWT for a demo role
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [CANDIDATE, ADMIN, EXPERT, HUB_OPERATOR, DEPARTMENT] }
+                applicationNo: { type: string }
+      responses:
+        '200':
+          description: JWT issued
+  /api/identity/candidates:
+    post:
+      summary: Submit candidate application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone, dob, districtPref1, districtPref2, districtPref3]
+              properties:
+                name: { type: string }
+                email: { type: string }
+                phone: { type: string }
+                dob: { type: string, format: date }
+                districtPref1: { type: string }
+                districtPref2: { type: string }
+                districtPref3: { type: string }
+                needsGroundFloor: { type: boolean }
+                needsScribe: { type: boolean }
+                feeWaiverEligible: { type: boolean }
+      responses:
+        '201':
+          description: Candidate created with JWT
+  /api/identity/candidates/{id}/photo:
+    post:
+      summary: Update candidate photo (triggers urgent admit card regeneration)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Photo updated
+  /api/identity/payments/initiate:
+    post:
+      summary: Idempotently initiate exam fee (₹500) or objection fee (₹100) payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidateId]
+              properties:
+                candidateId: { type: string }
+                purpose: { type: string, enum: [EXAM_FEE, OBJECTION_FEE] }
+                referenceId: { type: string }
+      responses:
+        '200':
+          description: Payment confirmed or already paid
+  /api/identity/payments/callback:
+    post:
+      summary: Idempotent payment gateway webhook callback
+      responses:
+        '200':
+          description: Callback processed or duplicate ignored
+  /api/allocation/run:
+    post:
+      summary: Run deterministic seat allocation
+      responses:
+        '200':
+          description: Allocation completed
+  /api/allocation/centres/{centreId}/cancel:
+    post:
+      summary: Cancel a centre and surgically reallocate only its candidates
+      parameters:
+        - in: path
+          name: centreId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reallocation completed and urgent admit cards queued
+  /api/allocation/admit-cards/generate-bulk:
+    post:
+      summary: Enqueue background bulk admit card PDF generation
+      responses:
+        '202':
+          description: Bulk run started
+  /api/allocation/admit-cards/{candidateId}/download:
+    get:
+      summary: Download candidate's current VALID admit card PDF
+      parameters:
+        - in: path
+          name: candidateId
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: PDF binary
+  /api/scoring/batches/upload-chunk:
+    post:
+      summary: Resumable chunked OMR sheet upload from district hub
+      responses:
+        '202':
+          description: Chunk queued or duplicate batch ignored
+  /api/scoring/attendance:
+    post:
+      summary: Ingest centre attendance (supports late/out-of-order ABSENT flagging)
+      responses:
+        '200':
+          description: Attendance recorded
+  /api/scoring/keys:
+    post:
+      summary: Publish versioned provisional or final answer key
+      responses:
+        '201':
+          description: Answer key version created
+  /api/scoring/objections:
+    post:
+      summary: File an objection against a question
+      responses:
+        '201':
+          description: Objection created (pending ₹100 payment)
+  /api/scoring/objections/{id}/resolve:
+    post:
+      summary: Uphold or reject an objection (upheld triggers exactly-once refund)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Objection resolved
+  /api/scoring/score-all:
+    post:
+      summary: Score sheets (sync or async chunked worker) and compute shift normalisation
+      responses:
+        '200':
+          description: Scoring completed
+  /api/scoring/publish:
+    post:
+      summary: Publish results if all non-absent sheets are scored against final keys
+      responses:
+        '200':
+          description: Published revision announced
+        '409':
+          description: Blocked by unresolved review sheets or non-final keys
+  /api/scoring/normalisation/recompute:
+    post:
+      summary: Republish a corrected numbered revision with reason and notify departments
+      responses:
+        '200':
+          description: New revision published
+  /api/notify/reconcile:
+    post:
+      summary: Detect silently dropped SMS and route to WhatsApp fallback
+      responses:
+        '200':
+          description: Reconciliation summary
+  /api/read/qr/{qrToken}:
+    get:
+      summary: Public admit card QR validity verification
+      parameters:
+        - in: path
+          name: qrToken
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: QR status (VALID, REPLACED, INVALIDATED)
+  /api/read/results/{applicationNo}:
+    get:
+      summary: High-throughput timed result lookup (enforces virtual clock publication minute)
+      parameters:
+        - in: path
+          name: applicationNo
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Candidate result and mark breakdown
+        '403':
+          description: Not yet past announced publication minute
+  /api/read/merit:
+    get:
+      summary: Paginated merit list lookup
+      responses:
+        '200':
+          description: Ranked merit list
+  /api/read/rebuild:
+    post:
+      summary: Rebuild merit list and read models deterministically from DomainEventLog
+      responses:
+        '200':
+          description: Rebuild complete
+  /sim/departments/{departmentId}/webhook:
+    post:
+      summary: Department webhook contract (HMAC-SHA256 signed by notification-worker)
+      parameters:
+        - in: path
+          name: departmentId
+          required: true
+          schema: { type: string }
+        - in: header
+          name: x-pariksha-key-id
+          required: true
+          schema: { type: string }
+        - in: header
+          name: x-pariksha-timestamp
+          required: true
+          schema: { type: string }
+        - in: header
+          name: x-pariksha-event-id
+          required: true
+          schema: { type: string }
+        - in: header
+          name: x-pariksha-signature
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Signature verified and selection revision accepted
+        '401':
+          description: Invalid HMAC signature or stale timestamp

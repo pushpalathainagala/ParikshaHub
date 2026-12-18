@@ -1,0 +1,240 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pariksha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pariksha_dev_pass}
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init-dbs.sql:/docker-entrypoint-initdb.d/init-dbs.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pariksha"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin}
+    volumes:
+      - miniodata:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  simulator:
+    build:
+      context: .
+      dockerfile: services/simulator/Dockerfile
+    environment:
+      PORT: 3006
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      WEBHOOK_HMAC_SECRET: ${WEBHOOK_HMAC_SECRET:-parikshahub-local-dept-hmac-secret-change-in-prod}
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      - "3006:3006"
+
+  identity-payment:
+    build:
+      context: .
+      dockerfile: services/identity-payment/Dockerfile
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_identity
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: parikshahub
+      SIMULATOR_URL: http://simulator:3006
+      JWT_SECRET: ${JWT_SECRET:-parikshahub-local-dev-jwt-secret-change-in-prod}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+
+  allocation-admit:
+    build:
+      context: .
+      dockerfile: services/allocation-admit/Dockerfile
+    environment:
+      PORT: 3002
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_allocation
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: parikshahub
+      JWT_SECRET: ${JWT_SECRET:-parikshahub-local-dev-jwt-secret-change-in-prod}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "3002:3002"
+
+  allocation-worker:
+    build:
+      context: .
+      dockerfile: services/allocation-admit/Dockerfile
+    command: ["node", "dist/worker.js"]
+    environment:
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_allocation
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: parikshahub
+    depends_on:
+      allocation-admit:
+        condition: service_started
+
+  scanning-scoring:
+    build:
+      context: .
+      dockerfile: services/scanning-scoring/Dockerfile
+    environment:
+      PORT: 3003
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_scoring
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: parikshahub
+      JWT_SECRET: ${JWT_SECRET:-parikshahub-local-dev-jwt-secret-change-in-prod}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "3003:3003"
+
+  scoring-worker:
+    build:
+      context: .
+      dockerfile: services/scanning-scoring/Dockerfile
+    command: ["node", "dist/worker.js"]
+    environment:
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_scoring
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: parikshahub
+    depends_on:
+      scanning-scoring:
+        condition: service_started
+
+  notification:
+    build:
+      context: .
+      dockerfile: services/notification/Dockerfile
+    environment:
+      PORT: 3004
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_notify
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SIMULATOR_URL: http://simulator:3006
+      JWT_SECRET: ${JWT_SECRET:-parikshahub-local-dev-jwt-secret-change-in-prod}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      simulator:
+        condition: service_started
+    ports:
+      - "3004:3004"
+
+  notification-worker:
+    build:
+      context: .
+      dockerfile: services/notification/Dockerfile
+    command: ["node", "dist/worker.js"]
+    environment:
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_notify
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SIMULATOR_URL: http://simulator:3006
+      WEBHOOK_HMAC_SECRET: ${WEBHOOK_HMAC_SECRET:-parikshahub-local-dept-hmac-secret-change-in-prod}
+      WEBHOOK_KEY_ID: ${WEBHOOK_KEY_ID:-key-2026-v1}
+    depends_on:
+      notification:
+        condition: service_started
+
+  readmodel:
+    build:
+      context: .
+      dockerfile: services/readmodel/Dockerfile
+    environment:
+      PORT: 3005
+      DATABASE_URL: postgresql://pariksha:pariksha_dev_pass@postgres:5432/pariksha_readmodel
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:-parikshahub-local-dev-jwt-secret-change-in-prod}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "3005:3005"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    depends_on:
+      - identity-payment
+      - allocation-admit
+      - scanning-scoring
+      - notification
+      - readmodel
+      - simulator
+    ports:
+      - "80:80"
+
+volumes:
+  pgdata:
+  miniodata:
