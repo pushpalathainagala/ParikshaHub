@@ -176,6 +176,7 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<NavTab>(initialSession?.activeTab ?? 'dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [candidate, setCandidate] = useState<CandidateInfo | null>(initialSession?.candidate ?? null);
   const [inspectedCandidate, setInspectedCandidate] = useState<Record<string, unknown> | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
@@ -443,6 +444,7 @@ export function App() {
   }
 
   function handleLogout() {
+    setProfileMenuOpen(false);
     try {
       window.localStorage.removeItem(SESSION_STORAGE_KEY);
     } catch {
@@ -889,11 +891,24 @@ export function App() {
       .filter((p) => p.status === 'REFUNDED')
       .reduce((acc, p) => acc + Number(p.amountPaise ?? 0), 0) / 100;
 
+  const userInitials = authUser.name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('') || authUser.role[0];
+
   return (
     <div>
       {/* Light Executive Top Header */}
       <header className="app-header">
         <div className="header-left">
+          <div className="header-brand-zone">
+            <span className="brand-pill" style={{ fontSize: '0.88rem', padding: '0.28rem 0.7rem' }}>
+              PARIKSHAHUB
+            </span>
+          </div>
+
           <button
             type="button"
             className="icon-btn"
@@ -902,11 +917,11 @@ export function App() {
           >
             <Icon name="menu" size={18} />
           </button>
-          <div className="brand-mark">
-            <span className="brand-pill">PARIKSHAHUB</span>
-            <span>Administration &amp; Exam Portal</span>
+
+          <div className="header-portal-info">
+            <span className="brand-mark">Administration &amp; Exam Portal</span>
+            <span className="header-subtitle">Saptagiri State Recruitment Board</span>
           </div>
-          <span className="header-subtitle">Saptagiri State Recruitment Board</span>
         </div>
 
         <div className="header-right">
@@ -914,13 +929,45 @@ export function App() {
             <Icon name="clock" size={14} />
             {clockIso ? clockIso.slice(0, 19).replace('T', ' ') : 'Live'}
           </span>
-          <span className="user-chip">
-            {authUser.name} · {authUser.role}
-          </span>
-          <button type="button" className="icon-btn" onClick={handleLogout} title="Sign Out">
-            <Icon name="logout" size={16} />
-            <span>Sign Out</span>
-          </button>
+
+          <div className="profile-menu-wrap">
+            <button
+              type="button"
+              className="profile-trigger"
+              aria-expanded={profileMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setProfileMenuOpen((v) => !v)}
+            >
+              <span className="profile-avatar" aria-hidden="true">
+                {userInitials}
+              </span>
+              <span className="profile-name-block">
+                <span className="profile-name-text">{authUser.name}</span>
+                <span className="profile-role-text">{authUser.role}</span>
+              </span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            {profileMenuOpen && (
+              <div className="profile-dropdown" role="menu">
+                <div className="profile-dropdown-meta">
+                  <div><strong>{authUser.name}</strong></div>
+                  <div>{authUser.email ?? `${authUser.role} Session`}</div>
+                </div>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="profile-signout-btn"
+                  onClick={handleLogout}
+                >
+                  <Icon name="logout" size={15} />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
