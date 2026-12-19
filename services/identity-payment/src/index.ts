@@ -341,6 +341,37 @@ app.post('/api/identity/candidates', async (req: AuthedRequest, res) => {
   }
 });
 
+// Admin-only full visibility endpoints (accounts & payment/refund ledger)
+app.get('/api/identity/accounts', requireAuth(['ADMIN']), async (_req, res) => {
+  const accounts = await prisma.userAccount.findMany({
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      candidateId: true,
+      departmentId: true,
+      hubId: true,
+      createdAt: true
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 500
+  });
+  res.json({ accounts });
+});
+
+app.get('/api/identity/payments', requireAuth(['ADMIN']), async (_req, res) => {
+  const payments = await prisma.payment.findMany({
+    include: {
+      candidate: { select: { applicationNo: true, name: true } },
+      refund: true
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 500
+  });
+  res.json({ payments });
+});
+
 // Strict privacy enforcement (Invariant 10): only own candidate or ADMIN
 app.get('/api/identity/candidates/:id', requireAuth(['CANDIDATE', 'ADMIN']), async (req: AuthedRequest, res) => {
   const id = String(req.params.id);
