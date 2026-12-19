@@ -30,6 +30,18 @@ model Candidate {
   payments          Payment[]
 }
 
+model UserAccount {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   // CANDIDATE | ADMIN | EXPERT | HUB_OPERATOR | DEPARTMENT
+  candidateId  String?
+  departmentId String?
+  hubId        String?
+  createdAt    DateTime @default(now())
+}
+
 model OtpSession {
   id         String   @id @default(uuid())
   identifier String

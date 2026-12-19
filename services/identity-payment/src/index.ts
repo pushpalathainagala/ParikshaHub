@@ -51,7 +51,103 @@ app.get('/health', async (_req, res) => {
   }
 });
 
-// --- Auth: OTP & Demo Role Login ---
+// --- Auth: Account Signup, Password Login, OTP & Demo Role Login ---
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, stored: string): boolean {
+  const [salt, expectedHex] = stored.split(':');
+  if (!salt || !expectedHex) return false;
+  const actualBuf = crypto.scryptSync(password, salt, 64);
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  return actualBuf.length === expectedBuf.length && crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+app.post('/api/identity/auth/signup', async (req, res) => {
+  const { name, email, password, role = 'CANDIDATE', departmentId, hubId } = req.body as {
+    name?: string;
+    email?: string;
+    password?: string;
+    role?: UserRole;
+    departmentId?: string;
+    hubId?: string;
+  };
+  if (!name?.trim() || !email?.trim() || !password || password.length < 6) {
+    res.status(400).json({ error: 'Name, valid email, and password (min 6 characters) are required' });
+    return;
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const existing = await prisma.userAccount.findUnique({ where: { email: normalizedEmail } });
+  if (existing) {
+    res.status(409).json({ error: 'An account with this email already exists' });
+    return;
+  }
+
+  const linkedCandidate = await prisma.candidate.findUnique({ where: { email: normalizedEmail } });
+  const account = await prisma.userAccount.create({
+    data: {
+      name: name.trim(),
+      email: normalizedEmail,
+      passwordHash: hashPassword(password),
+      role,
+      candidateId: linkedCandidate?.id ?? null,
+      departmentId: role === 'DEPARTMENT' ? departmentId ?? 'DEPT-01' : null,
+      hubId: role === 'HUB_OPERATOR' ? hubId ?? 'HUB-01' : null
+    }
+  });
+
+  const token = signToken({
+    sub: account.id,
+    role: account.role as UserRole,
+    name: account.name,
+    candidateId: account.candidateId ?? undefined,
+    departmentId: account.departmentId ?? undefined,
+    hubId: account.hubId ?? undefined
+  });
+
+  res.status(201).json({
+    token,
+    user: { id: account.id, name: account.name, email: account.email, role: account.role },
+    candidate: linkedCandidate
+  });
+});
+
+app.post('/api/identity/auth/login', async (req, res) => {
+  const { email, password } = req.body as { email?: string; password?: string };
+  if (!email?.trim() || !password) {
+    res.status(400).json({ error: 'Email and password are required' });
+    return;
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const account = await prisma.userAccount.findUnique({ where: { email: normalizedEmail } });
+  if (!account || !verifyPassword(password, account.passwordHash)) {
+    res.status(401).json({ error: 'Invalid email or password' });
+    return;
+  }
+
+  const linkedCandidate = account.candidateId
+    ? await prisma.candidate.findUnique({ where: { id: account.candidateId } })
+    : await prisma.candidate.findUnique({ where: { email: normalizedEmail } });
+
+  const token = signToken({
+    sub: account.id,
+    role: account.role as UserRole,
+    name: account.name,
+    candidateId: linkedCandidate?.id ?? account.candidateId ?? undefined,
+    departmentId: account.departmentId ?? undefined,
+    hubId: account.hubId ?? undefined
+  });
+
+  res.json({
+    token,
+    user: { id: account.id, name: account.name, email: account.email, role: account.role },
+    candidate: linkedCandidate
+  });
+});
+
 app.post('/api/identity/auth/otp/request', async (req, res) => {
   const { identifier, role = 'CANDIDATE' } = req.body as { identifier?: string; role?: UserRole };
   if (!identifier) {
@@ -265,11 +361,15 @@ app.get('/api/identity/candidates/:id', requireAuth(['CANDIDATE', 'ADMIN']), asy
 
 app.get('/api/identity/candidates', requireAuth(['ADMIN']), async (req, res) => {
   const limit = Math.min(Number(req.query.limit ?? 100), 500);
-  const candidates = await prisma.candidate.findMany({
-    take: limit,
-    orderBy: { applicationTime: 'asc' }
-  });
-  res.json({ candidates, count: candidates.length });
+  const [candidates, totalCount, paidCount] = await Promise.all([
+    prisma.candidate.findMany({
+      take: limit,
+      orderBy: { applicationTime: 'desc' }
+    }),
+    prisma.candidate.count(),
+    prisma.candidate.count({ where: { status: 'FEE_PAID' } })
+  ]);
+  res.json({ candidates, count: candidates.length, totalCount, paidCount, pendingCount: totalCount - paidCount });
 });
 
 app.get('/api/identity/candidates/:id/photo', requireAuth(['CANDIDATE', 'ADMIN']), async (req: AuthedRequest, res) => {
