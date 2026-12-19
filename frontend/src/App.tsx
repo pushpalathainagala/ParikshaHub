@@ -904,9 +904,14 @@ export function App() {
       <header className="app-header">
         <div className="header-left">
           <div className="header-brand-zone">
-            <span className="brand-pill" style={{ fontSize: '0.88rem', padding: '0.28rem 0.7rem' }}>
+            <button
+              type="button"
+              className="brand-pill brand-refresh-btn"
+              title="Refresh page"
+              onClick={() => window.location.reload()}
+            >
               PARIKSHAHUB
-            </span>
+            </button>
           </div>
 
           <button
@@ -972,7 +977,12 @@ export function App() {
       </header>
 
       <div className="app-layout">
-        <nav className={`app-sidebar ${sidebarOpen ? '' : 'collapsed'}`} aria-label="Main Navigation">
+        <nav
+          className={`app-sidebar ${sidebarOpen ? '' : 'collapsed'}`}
+          aria-label="Main Navigation"
+          aria-hidden={!sidebarOpen}
+          {...(!sidebarOpen ? ({ inert: '' } as Record<string, string>) : {})}
+        >
           {groups.map((group) => (
             <React.Fragment key={group}>
               <div className="nav-group-label">{group}</div>
