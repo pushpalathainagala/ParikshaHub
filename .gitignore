@@ -7,3 +7,4 @@ build/
 coverage/
 prisma/generated/
 tmp/
+*.tsbuildinfo

@@ -1,75 +1,97 @@
-# ParikshaHub — Saptagiri State Recruitment Board Platform
+# ParikshaHub
 
-Resilient, event-driven state examination platform covering candidate application, idempotent fee/objection payments, deterministic seat allocation, priority admit-card PDF/QR generation, resumable OMR scanning, versioned scoring & normalisation, timed result publication, rate-limited multi-channel notifications, and HMAC-signed department webhooks.
+**ParikshaHub** is an end-to-end state recruitment exam platform built for the **Saptagiri State Recruitment Board**. It handles the full exam lifecycle: candidate registration and fee payments, deterministic seat allocation, admit card PDF/QR generation, OMR answer sheet scanning, scoring and shift normalisation, answer key objections and refunds, timed result publication, candidate notifications (SMS + WhatsApp fallback), and signed webhook updates for recruiting departments.
 
-## 1. One-Command Setup (Fresh Clone)
+> **Live Deployment URL:** Not deployed (running locally as instructed in the assessment update).  
+> **Walkthrough Video (<= 3 mins):** `<Paste your Google Drive or Loom link with View Access here>`
 
-**Prerequisites:** Docker & Docker Compose (or Docker Desktop) and Node.js 22+ (for local test/scenario scripts).
+---
+
+## 1. Quick Start (One Command from a Fresh Clone)
+
+Make sure **Docker Desktop** (or Docker Engine + Compose) is running on your machine.
 
 ```bash
-# 1. Start PostgreSQL, Redis, MinIO, all 5 services, 3 worker pools, simulator, and React frontend
-docker compose up --build -d
+git clone https://github.com/pushpalathainagala/ParikshaHub.git
+cd ParikshaHub
 
-# 2. Seed realistic demo data (25 candidates, 30 districts, 60 centres, 3 shifts, answer keys)
+# Start PostgreSQL, Redis, S3 object storage, all 5 services, 3 worker pools, simulator, and UI
+docker compose up --build -d
+```
+
+Once the containers are healthy, open **http://localhost** in your browser.
+
+To populate sample data (25 candidates, 30 districts, 60 centres, 3 shifts, and answer keys):
+
+```bash
 npm install
 npm run build
 node --import tsx scripts/seed-demo.ts
 ```
 
-Open **http://localhost** in your browser.
+### Fast Local Mode (Optional, for low-RAM laptops)
 
-### Alternative Fast Local Mode (Infra in Docker + Node Services Locally)
+If you prefer running only PostgreSQL, Redis, and S3 object storage in Docker while running the Node.js services directly on your machine:
 
-If your machine has limited Docker VM RAM, run only PostgreSQL, Redis, and SeaweedFS S3 in Docker and launch all services, workers, and the Vite UI natively on Node.js:
-
-```powershell
+```bash
 docker compose up -d --wait postgres redis minio
+npm install
+npm run build
 node scripts/run-local.mjs
 ```
 
-Then open **http://localhost:5173** and run scripts with `$env:PARIKSHA_BASE_URL = "http://localhost:5173"`.
+Then open **http://localhost:5173** in your browser, and point scripts to it with:
+- PowerShell: `$env:PARIKSHA_BASE_URL = "http://localhost:5173"`
+- Bash: `export PARIKSHA_BASE_URL=http://localhost:5173`
 
-> **Live URL:** Not deployed (run locally per updated instructions).  
-> **Walkthrough Video:** `<Add Google Drive / Loom link before submitting>`
+---
 
-## 2. Demo Role Logins
+## 2. How to Log In (Demo Roles & Accounts)
 
-Use the top navigation bar in the UI (or `POST /api/identity/auth/demo-login` with `{ "role": "<ROLE>" }`):
-- `CANDIDATE` — Apply, pay ₹500 fee, update photo, check admit card status, view result & mark breakdown, file ₹100 objection
-- `ADMIN` — Run deterministic allocation, cancel centres, trigger bulk admit-card generation, publish results, control virtual system clock, rebuild merit list
-- `EXPERT` — Publish provisional/revised answer keys (multi-correct & dropped questions), uphold/reject objections
-- `HUB_OPERATOR` — Upload resumable OMR batches, monitor corrupt/unreadable sheet queues, upload late attendance
-- `DEPARTMENT` — Inspect & retry HMAC-SHA256 signed department selection webhooks
+When you open the app, you will land on the **Sign In / Create Account** page:
+- **Create a new account:** Click **Create Account**, enter your name, email, password (6+ characters), and choose any role (`Candidate`, `Board Administration`, `Subject Expert`, `Scanning Hub Operator`, or `Recruiting Department`).
+- **Quick evaluation logins:** Use the role buttons under **Quick Demo Role Access** on the Sign In page to enter directly as `ADMIN`, `CANDIDATE`, `EXPERT`, `HUB_OPERATOR`, or `DEPARTMENT`.
 
-## 3. Running Tests, Scenario Runner & Load Test
+---
+
+## 3. Running Tests, Scenarios & Load Test
+
+1. **Automated Unit & Randomized Invariant Tests** (verifies scoring, normalisation, tie-breakers, HMAC signing, event versioning, and 50 random allocation seeds):
+   ```bash
+   npm test
+   ```
+
+2. **End-to-End Scenario Runner** (runs all 18 failure & concurrency scenarios against the live running system, repeatable from a seed):
+   ```bash
+   npm run scenario -- --scenario=all --seed=42
+   # Or run one specific scenario:
+   npm run scenario -- --scenario=4 --seed=42
+   ```
+
+3. **Scaled-Down Result Lookup Load Test** (measures real throughput and p50/p95/p99 latency on result lookups):
+   ```bash
+   npm run loadtest
+   ```
+
+---
+
+## 4. Scaling Workers & Testing Worker Failure
+
+Each background job type (`allocation-worker`, `scoring-worker`, `notification-worker`) runs in its own worker pool reading from BullMQ queues. You can scale any worker horizontally with one command:
 
 ```bash
-# Unit + Randomized Action-Sequence Property Tests (Invariants 2 & 3 across 50 random seeds)
-npm test
+# Run 3 copies of allocation/admit-card workers and 3 copies of scoring workers
+docker compose up -d --scale allocation-worker=3 --scale scoring-worker=3
 
-# End-to-End Scenario Runner against live stack (repeatable from seed)
-npm run scenario -- --scenario=all --seed=42
-npm run scenario -- --scenario=3 --seed=42   # Run a single scenario
-
-# Scaled-down Result Lookup Load Test
-npm run loadtest
+# Simulate a worker crash mid-run while jobs continue on surviving workers
+docker kill <worker-container-name>
 ```
 
-## 4. Scaling Workers Horizontally
+---
 
-Each worker pool consumes independently from BullMQ queues and can be scaled on demand:
+## 5. Project Documents
 
-```bash
-# Scale admit-card/allocation workers to 3 replicas and scoring workers to 4 replicas
-docker compose up -d --scale allocation-worker=3 --scale scoring-worker=4
-
-# Kill a single worker mid-run to verify crash recovery (Scenario 4 / 11)
-docker kill parikshahub-allocation-worker-1
-```
-
-## 5. Documentation Index
-
-- [Solution & Architecture Document](docs/solution.md) — Derived requirements, conflicts resolved, architecture diagram, service boundaries, ADRs, scenario matrix, limitations, and AI disclosure
-- [OpenAPI Specification](docs/openapi.yaml) — All public, candidate, admin, and department webhook endpoints
-- [Events & Queues Catalogue](docs/events.md) — Event schemas (v1 & v2), BullMQ queues, priorities, DLQ rules, and HMAC verification guide
-- [Operations & Scaling Runbook](docs/operations.md) — Admit card release & result-day capacity math, bottlenecks, monitoring, alerts, and monthly cost estimate
+- **[Solution & Architecture Document](docs/solution.md)** — Requirements we derived, stakeholder conflicts and how we resolved them, architecture diagram, service/worker boundaries, decision records, scenario pass matrix, known limitations, and AI verification notes.
+- **[OpenAPI Specification](docs/openapi.yaml)** — Complete API contract for public, candidate, admin, and department endpoints.
+- **[Events & Queues Catalogue](docs/events.md)** — Domain events, v1/v2 schema compatibility, BullMQ queues, retry/DLQ policies, and how departments verify HMAC-SHA256 webhook signatures.
+- **[Operations & Scaling Document](docs/operations.md)** — Real measured load-test numbers, capacity plan for 9 lakh admit cards and 20 lakh result-day lookups, bottlenecks, monitoring alerts, and monthly cost estimate.
