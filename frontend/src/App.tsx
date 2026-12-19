@@ -139,10 +139,33 @@ const NAV_ITEMS: Array<{
   { id: 'traces', label: 'Live Event Trace Log', group: 'System', icon: 'activity', roles: ['ADMIN'] }
 ];
 
+interface StoredSession {
+  token: string;
+  authUser: AuthUser;
+  activeTab?: NavTab;
+  candidate?: CandidateInfo | null;
+}
+
+const SESSION_STORAGE_KEY = 'parikshahub_session';
+
+function readStoredSession(): StoredSession | null {
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredSession;
+    if (!parsed?.token || !parsed?.authUser?.role) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
 export function App() {
-  // Authentication state (Login / Sign Up screen when null)
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string>('');
+  const initialSession = readStoredSession();
+
+  // Authentication state (persists across page refreshes; cleared only on Sign Out)
+  const [authUser, setAuthUser] = useState<AuthUser | null>(initialSession?.authUser ?? null);
+  const [token, setToken] = useState<string>(initialSession?.token ?? '');
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
@@ -151,9 +174,9 @@ export function App() {
   const [signupPassword, setSignupPassword] = useState('');
   const [signupRole, setSignupRole] = useState<UserRole>('CANDIDATE');
 
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTab>(initialSession?.activeTab ?? 'dashboard');
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [candidate, setCandidate] = useState<CandidateInfo | null>(null);
+  const [candidate, setCandidate] = useState<CandidateInfo | null>(initialSession?.candidate ?? null);
   const [inspectedCandidate, setInspectedCandidate] = useState<Record<string, unknown> | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'error'; text: string } | null>(null);
   const [clockIso, setClockIso] = useState<string>('');
@@ -313,6 +336,9 @@ export function App() {
 
   useEffect(() => {
     void refreshClock();
+    if (initialSession?.token && initialSession?.authUser) {
+      void loadDashboardData(initialSession.token, initialSession.authUser.role);
+    }
     const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(`${wsProto}//${window.location.host}/ws`);
     ws.onmessage = (event) => {
@@ -327,6 +353,19 @@ export function App() {
     };
     return () => ws.close();
   }, []);
+
+  useEffect(() => {
+    if (authUser && token) {
+      try {
+        window.localStorage.setItem(
+          SESSION_STORAGE_KEY,
+          JSON.stringify({ token, authUser, activeTab, candidate })
+        );
+      } catch {
+        // ignore storage quota errors
+      }
+    }
+  }, [authUser, token, activeTab, candidate]);
 
   async function handleLoginSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -404,6 +443,11 @@ export function App() {
   }
 
   function handleLogout() {
+    try {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
     setAuthUser(null);
     setToken('');
     setCandidate(null);
