@@ -1,27 +1,54 @@
-# ParikshaHub
+# ParikshaHub – Exam Management Platform
 
-**ParikshaHub** is an end-to-end state recruitment exam platform built for the **Saptagiri State Recruitment Board**. It handles the full exam lifecycle: candidate registration and fee payments, deterministic seat allocation, admit card PDF/QR generation, OMR answer sheet scanning, scoring and shift normalisation, answer key objections and refunds, timed result publication, candidate notifications (SMS + WhatsApp fallback), and signed webhook updates for recruiting departments.
+## About the Project
 
-> **Live Deployment URL:** Not deployed (running locally as instructed in the assessment update).  
-> **Walkthrough Video (<= 3 mins):** `<Paste your Google Drive or Loom link with View Access here>`
+I developed ParikshaHub as a full-stack exam management platform for the Saptagiri State Recruitment Board.
 
----
+The main idea behind this project is to make the complete government recruitment examination process easier to manage in one place.
 
-## 1. Quick Start (One Command from a Fresh Clone)
+While working on this project, I focused on different stages of the examination process, starting from candidate registration and fee payment to admit cards, answer sheet evaluation and final results.
 
-Make sure **Docker Desktop** (or Docker Engine + Compose) is running on your machine.
+I also considered some of the common problems that can happen during large examinations, such as duplicate payments, centre allocation issues, repeated notifications and system failures.
+
+My goal was to build a system that handles these situations properly and keeps the data accurate.
+
+## 1. Getting Started
+
+I used Docker to make it easier to run the complete project locally.
+
+**Requirements:**
+
+- Docker Desktop
+- Node.js
+- npm
+- Git
+
+### Step 1: Clone the project
 
 ```bash
 git clone https://github.com/pushpalathainagala/ParikshaHub.git
 cd ParikshaHub
+```
 
-# Start PostgreSQL, Redis, S3 object storage, all 5 services, 3 worker pools, simulator, and UI
+### Step 2: Start the application
+
+Make sure Docker Desktop is running, then execute:
+
+```bash
 docker compose up --build -d
 ```
 
-Once the containers are healthy, open **http://localhost** in your browser.
+This starts the database, Redis, storage, backend services, workers and frontend.
 
-To populate sample data (25 candidates, 30 districts, 60 centres, 3 shifts, and answer keys):
+### Step 3: Open the application
+
+Once everything is running, open:
+
+[http://localhost](http://localhost)
+
+### Step 4: Add sample data
+
+To test the application with sample candidates and examination details, run:
 
 ```bash
 npm install
@@ -29,69 +56,142 @@ npm run build
 node --import tsx scripts/seed-demo.ts
 ```
 
-### Fast Local Mode (Optional, for low-RAM laptops)
+## 2. Login and User Roles
 
-If you prefer running only PostgreSQL, Redis, and S3 object storage in Docker while running the Node.js services directly on your machine:
+I included different login roles so that each type of user can access the features related to their responsibilities.
+
+The application supports the following roles:
+
+- **Candidate:** Can register, apply for the examination, check payment status, download admit cards and view results.
+- **Admin:** Can manage candidates, payments, examination centres, admit cards and results.
+- **Subject Expert:** Can manage answer keys and review candidate objections.
+- **Scanning Hub Operator:** Can upload scanned answer sheets and manage scanning-related activities.
+- **Recruiting Department:** Can access selection information and receive updates about changes.
+
+For testing, I also provided quick demo login options on the sign-in page.
+
+## 3. Main Features
+
+### Candidate Registration and Payments
+
+Candidates can register and submit their examination applications. I included payment handling to avoid duplicate payments, even when the payment gateway sends the same confirmation more than once.
+
+Eligible candidates can also apply with a fee waiver.
+
+### Examination Centre Allocation
+
+I implemented centre allocation based on the candidate's district preferences and application time.
+
+The allocation process also considers available seats and accessibility requirements.
+
+### Admit Card Generation
+
+Candidates can generate and download their admit cards.
+
+Each admit card includes candidate details, examination centre, shift information and a QR code for verification.
+
+### Answer Sheet Scanning and Evaluation
+
+The platform supports uploading scanned answer sheets and processing them for evaluation.
+
+If a sheet cannot be read automatically, it can be sent for manual review.
+
+### Answer Key and Objections
+
+Candidates can raise objections against the provisional answer key.
+
+Subject experts can review objections and update the answer key when necessary. The system also handles refunds for accepted objections.
+
+### Results and Normalisation
+
+I implemented the scoring logic based on correct, incorrect and unanswered questions.
+
+The platform also supports shift-wise normalisation and merit list preparation.
+
+### Notifications
+
+The application supports SMS and WhatsApp notifications for important updates, including admit card availability and examination results.
+
+I also considered duplicate notifications and failed message delivery.
+
+## 4. Technologies I Used
+
+| Area             | Technology                      |
+| ---------------- | ------------------------------- |
+| Frontend         | React, Vite                     |
+| Backend          | Node.js, Express.js, TypeScript |
+| Database         | PostgreSQL                      |
+| ORM              | Prisma                          |
+| Cache            | Redis                           |
+| Background Jobs  | BullMQ                          |
+| Storage          | MinIO (S3-compatible)           |
+| Containerisation | Docker                          |
+| API              | REST APIs                       |
+
+## 5. Running Tests
+
+I added automated tests to check the important functionality and make sure the application handles different situations correctly.
+
+Run the following commands:
+
+**Run automated tests**
 
 ```bash
-docker compose up -d --wait postgres redis minio
-npm install
-npm run build
-node scripts/run-local.mjs
+npm test
 ```
 
-Then open **http://localhost:5173** in your browser, and point scripts to it with:
-- PowerShell: `$env:PARIKSHA_BASE_URL = "http://localhost:5173"`
-- Bash: `export PARIKSHA_BASE_URL=http://localhost:5173`
-
----
-
-## 2. How to Log In (Demo Roles & Accounts)
-
-When you open the app, you will land on the **Sign In / Create Account** page:
-- **Create a new account:** Click **Create Account**, enter your name, email, password (6+ characters), and choose any role (`Candidate`, `Board Administration`, `Subject Expert`, `Scanning Hub Operator`, or `Recruiting Department`).
-- **Quick evaluation logins:** Use the role buttons under **Quick Demo Role Access** on the Sign In page to enter directly as `ADMIN`, `CANDIDATE`, `EXPERT`, `HUB_OPERATOR`, or `DEPARTMENT`.
-
----
-
-## 3. Running Tests, Scenarios & Load Test
-
-1. **Automated Unit & Randomized Invariant Tests** (verifies scoring, normalisation, tie-breakers, HMAC signing, event versioning, and 50 random allocation seeds):
-   ```bash
-   npm test
-   ```
-
-2. **End-to-End Scenario Runner** (runs all 18 failure & concurrency scenarios against the live running system, repeatable from a seed):
-   ```bash
-   npm run scenario -- --scenario=all --seed=42
-   # Or run one specific scenario:
-   npm run scenario -- --scenario=4 --seed=42
-   ```
-
-3. **Scaled-Down Result Lookup Load Test** (measures real throughput and p50/p95/p99 latency on result lookups):
-   ```bash
-   npm run loadtest
-   ```
-
----
-
-## 4. Scaling Workers & Testing Worker Failure
-
-Each background job type (`allocation-worker`, `scoring-worker`, `notification-worker`) runs in its own worker pool reading from BullMQ queues. You can scale any worker horizontally with one command:
+**Run all scenarios**
 
 ```bash
-# Run 3 copies of allocation/admit-card workers and 3 copies of scoring workers
+npm run scenario -- --scenario=all --seed=42
+```
+
+**Run a particular scenario**
+
+```bash
+npm run scenario -- --scenario=4 --seed=42
+```
+
+**Run the load test**
+
+```bash
+npm run loadtest
+```
+
+## 6. Background Workers
+
+I used BullMQ with Redis to handle background tasks such as allocation, scoring and notifications.
+
+These tasks run separately so that time-consuming operations do not block other application activities.
+
+I can also run multiple worker instances when needed.
+
+For example:
+
+```bash
 docker compose up -d --scale allocation-worker=3 --scale scoring-worker=3
-
-# Simulate a worker crash mid-run while jobs continue on surviving workers
-docker kill <worker-container-name>
 ```
+
+## 7. Project Documentation
+
+I have included additional documentation to explain the project implementation and technical decisions.
+
+- **Solution Document:** `docs/solution.md` – Explains the requirements, architecture and important decisions I made.
+- **API Documentation:** `docs/openapi.yaml` – Contains the API definitions.
+- **Events and Queues:** `docs/events.md` – Explains the events, queues and retry handling.
+- **Operations Document:** `docs/operations.md` – Covers deployment, scaling, monitoring and system performance.
+
+## 8. Current Project Status
+
+The project is currently set up to run locally using Docker.
+
+I focused on building the main application flow, backend services, background processing and automated testing.
+
+There are still areas that can be improved further, especially when handling very large numbers of candidates and real-world integrations.
+
+**GitHub Repository:**
+[https://github.com/pushpalathainagala/ParikshaHub](https://github.com/pushpalathainagala/ParikshaHub)
 
 ---
 
-## 5. Project Documents
-
-- **[Solution & Architecture Document](docs/solution.md)** — Requirements we derived, stakeholder conflicts and how we resolved them, architecture diagram, service/worker boundaries, decision records, scenario pass matrix, known limitations, and AI verification notes.
-- **[OpenAPI Specification](docs/openapi.yaml)** — Complete API contract for public, candidate, admin, and department endpoints.
-- **[Events & Queues Catalogue](docs/events.md)** — Domain events, v1/v2 schema compatibility, BullMQ queues, retry/DLQ policies, and how departments verify HMAC-SHA256 webhook signatures.
-- **[Operations & Scaling Document](docs/operations.md)** — Real measured load-test numbers, capacity plan for 9 lakh admit cards and 20 lakh result-day lookups, bottlenecks, monitoring alerts, and monthly cost estimate.
+*This project helped me work on full-stack development, API integration, database management, background processing and handling real-world application scenarios.*
